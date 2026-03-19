@@ -2,3 +2,10 @@ fastapi
 uvicorn
 sqlalchemy
 python-multipart
+pymupdf
+python-dotenv
+sentence-transformers
+pinecone
+redis
+celery
+groq
