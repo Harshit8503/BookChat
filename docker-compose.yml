@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  # 1. The Message Broker
+  redis:
+    image: redis:7-alpine
+    container_name: rag-redis
+    ports:
+      - "6379:6379"
+
+  # 2. The API Server
+  web:
+    build: . # Tells Docker to build the image using the Dockerfile in this folder
+    container_name: rag-fastapi
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app # Live-syncs your local code to the container (no rebuilding needed for text edits!)
+    depends_on:
+      - redis
+
+  # 3. The Heavy Lifter
+  worker:
+    build: .
+    container_name: rag-celery
+    command: celery -A worker.tasks worker --loglevel=info --pool=solo
+    volumes:
+      - .:/app
+    depends_on:
+      - redis

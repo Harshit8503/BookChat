@@ -45,7 +45,7 @@ def generate_answer(query: str, context_chunks: list[str]) -> str:
                 "content": user_prompt,
             }
         ],
-        model="llama3-8b-8192",
+        model="llama-3.3-70b-versatile",
         temperature=0.3, # Low temperature ensures factual accuracy over creativity
     )
 

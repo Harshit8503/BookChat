@@ -13,8 +13,8 @@ from worker.embedder import process_and_embed_document
 # We will use a local Redis server as the message broker
 celery_app = Celery(
     "rag_tasks",
-    broker="redis://localhost:6379/0",
-    backend="redis://localhost:6379/0"
+    broker='redis://redis:6379/0',
+    backend="redis://redis:6379/0"
 )
 
 @celery_app.task(name="process_document_task")

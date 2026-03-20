@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Conversational RAG Agent</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 50px; max-width: 600px; margin: 0 auto; }
+        .chat-box { background: #f9f9f9; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .controls { margin: 20px 0; display: flex; gap: 10px; align-items: center; }
+        input[type="text"] { flex-grow: 1; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        button { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        #askBtn { background: #007bff; color: white; }
+        #micBtn { background: #dc3545; color: white; display: flex; align-items: center; gap: 5px; }
+        #micBtn.listening { background: #28a745; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        #status { font-size: 0.9em; color: #666; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <h2>Talk to Your Document</h2>
+    
+    <div class="chat-box">
+        <div style="margin-bottom: 15px;">
+            <label>Document ID:</label>
+            <input type="number" id="docId" value="1" style="width: 60px; padding: 5px;">
+        </div>
+        
+        <div id="status">System Ready. Click the mic to start talking.</div>
+        
+        <div class="controls">
+            <button id="micBtn" onclick="toggleMic()">🎤 Speak</button>
+            <input type="text" id="question" placeholder="Or type your question here...">
+            <button id="askBtn" onclick="askQuestion()">Send</button>
+        </div>
+
+        <h4 style="margin-top: 30px;">Agent Response:</h4>
+        <p id="responseText" style="color: #333; font-size: 1.1em; line-height: 1.5;"></p>
+    </div>
+
+    <script>
+        // 1. Setup the WebSocket Connection
+        const ws = new WebSocket(`ws://${window.location.host}/ws/talk`);
+        const statusText = document.getElementById("status");
+        const responseText = document.getElementById("responseText");
+        const questionInput = document.getElementById("question");
+
+        ws.onmessage = async function(event) {
+            const response = JSON.parse(event.data);
+            
+            if (response.type === "text") {
+                responseText.innerText = response.data;
+                statusText.innerText = "Agent is speaking...";
+            } 
+            else if (response.type === "audio") {
+                const audio = new Audio("data:audio/wav;base64," + response.data);
+                audio.play();
+                
+                audio.onended = () => {
+                    statusText.innerText = "System Ready. Waiting for your voice...";
+                };
+            }
+        };
+
+        // 2. Setup Browser Native Speech Recognition
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isListening = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-IN'; // Indian English to match our TTS
+
+            recognition.onstart = function() {
+                isListening = true;
+                document.getElementById("micBtn").classList.add("listening");
+                document.getElementById("micBtn").innerText = "🎙️ Listening...";
+                statusText.innerText = "Go ahead, I'm listening...";
+            };
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                questionInput.value = transcript;
+                statusText.innerText = "Processing your voice...";
+                
+                // Automatically send the question once you finish speaking!
+                askQuestion(); 
+            };
+
+            recognition.onerror = function(event) {
+                statusText.innerText = "Microphone error. Please try again.";
+                stopMic();
+            };
+
+            recognition.onend = function() {
+                stopMic();
+            };
+        } else {
+            alert("Your browser does not support voice input. Please use Google Chrome.");
+        }
+
+        function toggleMic() {
+            if (!recognition) return;
+            if (isListening) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        }
+
+        function stopMic() {
+            isListening = false;
+            document.getElementById("micBtn").classList.remove("listening");
+            document.getElementById("micBtn").innerText = "🎤 Speak";
+        }
+
+        function askQuestion() {
+            const query = questionInput.value;
+            const docId = parseInt(document.getElementById("docId").value);
+            
+            if (!query.trim()) return;
+
+            responseText.innerText = "...";
+            statusText.innerText = "Thinking...";
+            
+            ws.send(JSON.stringify({ query: query, document_id: docId }));
+            questionInput.value = ""; // Clear input for the next question
+        }
+    </script>
+</body>
+</html>
