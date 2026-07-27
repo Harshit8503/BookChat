@@ -125,7 +125,7 @@ async def websocket_endpoint(websocket: WebSocket):
             request = json.loads(data)
             
             query = request.get("query")
-            document_id = request.get("document_id")
+            document_id = int(request.get("document_id"))
             
             print(f"Received voice-request for Doc {document_id}: {query}")
 

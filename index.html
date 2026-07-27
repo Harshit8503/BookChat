@@ -1,130 +1,271 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Conversational RAG Agent</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice AI Assistant</title>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 50px; max-width: 600px; margin: 0 auto; }
-        .chat-box { background: #f9f9f9; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        .controls { margin: 20px 0; display: flex; gap: 10px; align-items: center; }
-        input[type="text"] { flex-grow: 1; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
-        button { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; }
-        #askBtn { background: #007bff; color: white; }
-        #micBtn { background: #dc3545; color: white; display: flex; align-items: center; gap: 5px; }
-        #micBtn.listening { background: #28a745; animation: pulse 1.5s infinite; }
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
-        #status { font-size: 0.9em; color: #666; margin-bottom: 10px; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f4f7f6; 
+            color: #333; 
+            max-width: 800px; 
+            margin: 40px auto; 
+            padding: 20px; 
+        }
+        .card { 
+            background: white; 
+            padding: 25px; 
+            border-radius: 10px; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1); 
+            margin-bottom: 20px; 
+        }
+        h2, h3 { margin-top: 0; color: #2c3e50; }
+        button { 
+            background-color: #3498db; 
+            color: white; 
+            border: none; 
+            padding: 10px 20px; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            font-size: 16px; 
+            margin-top: 10px; 
+            transition: background 0.3s; 
+        }
+        button:hover { background-color: #2980b9; }
+        button:disabled { background-color: #bdc3c7; cursor: not-allowed; }
+        input[type="text"], input[type="file"] { 
+            width: 100%; 
+            padding: 10px; 
+            margin: 10px 0; 
+            border: 1px solid #ddd; 
+            border-radius: 5px; 
+            box-sizing: border-box; 
+        }
+        #micButton { 
+            background-color: #e74c3c; 
+            width: 100%; 
+            font-size: 18px; 
+            padding: 15px; 
+            font-weight: bold; 
+        }
+        #micButton.recording { 
+            background-color: #c0392b; 
+            animation: pulse 1.5s infinite; 
+        }
+        #chatBox { 
+            background: #ecf0f1; 
+            padding: 15px; 
+            border-radius: 5px; 
+            min-height: 150px; 
+            margin-top: 20px; 
+            font-size: 16px; 
+            line-height: 1.5; 
+            white-space: pre-wrap; 
+        }
+        .status { font-weight: bold; margin-top: 10px; font-size: 14px; }
+        @keyframes pulse { 
+            0% { transform: scale(1); } 
+            50% { transform: scale(1.02); } 
+            100% { transform: scale(1); } 
+        }
     </style>
 </head>
 <body>
-    <h2>Talk to Your Document</h2>
-    
-    <div class="chat-box">
-        <div style="margin-bottom: 15px;">
-            <label>Document ID:</label>
-            <input type="number" id="docId" value="1" style="width: 60px; padding: 5px;">
-        </div>
-        
-        <div id="status">System Ready. Click the mic to start talking.</div>
-        
-        <div class="controls">
-            <button id="micBtn" onclick="toggleMic()">🎤 Speak</button>
-            <input type="text" id="question" placeholder="Or type your question here...">
-            <button id="askBtn" onclick="askQuestion()">Send</button>
-        </div>
 
-        <h4 style="margin-top: 30px;">Agent Response:</h4>
-        <p id="responseText" style="color: #333; font-size: 1.1em; line-height: 1.5;"></p>
+    <h2>🎙️ JARVIS: Voice RAG Assistant</h2>
+
+    <div class="card">
+        <h3>1. Upload Knowledge Base (PDF)</h3>
+        <input type="file" id="pdfFile" accept="application/pdf">
+        <button onclick="uploadPDF()" id="uploadBtn">Upload & Process</button>
+        <div id="uploadStatus" class="status" style="color: #7f8c8d;">Waiting for file...</div>
+    </div>
+
+    <div class="card">
+        <h3>2. Voice Interface</h3>
+        <label for="documentId"><strong>Document ID:</strong></label>
+        <input type="text" id="documentId" placeholder="Upload a PDF above to auto-fill, or paste an old ID here">
+        
+        <button id="micButton" onclick="toggleMic()">🎤 Tap to Speak</button>
+        <div id="appStatus" class="status" style="color: #34495e; text-align: center;">System Ready.</div>
+        
+        <div id="chatBox"></div>
     </div>
 
     <script>
-        // 1. Setup the WebSocket Connection
-        const ws = new WebSocket(`ws://${window.location.host}/ws/talk`);
-        const statusText = document.getElementById("status");
-        const responseText = document.getElementById("responseText");
-        const questionInput = document.getElementById("question");
+        // ==========================================
+        // 1. PDF UPLOAD LOGIC
+        // ==========================================
+        async function uploadPDF() {
+            const fileInput = document.getElementById('pdfFile');
+            const statusText = document.getElementById('uploadStatus');
+            const docIdInput = document.getElementById('documentId');
+            const uploadBtn = document.getElementById('uploadBtn');
+
+            if (fileInput.files.length === 0) {
+                statusText.innerText = "❌ Please select a PDF file first.";
+                statusText.style.color = "#e74c3c";
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const formData = new FormData();
+            formData.append("file", file);
+
+            statusText.innerText = "⏳ Uploading and processing in the background... Please wait.";
+            statusText.style.color = "#2980b9";
+            uploadBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${window.location.protocol}//${window.location.host}/upload`, {
+                    method: "POST",
+                    body: formData
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    statusText.innerText = "✅ Upload complete! System is ready for questions.";
+                    statusText.style.color = "#27ae60";
+                    
+                    // Auto-fill the Document ID field
+                    if (result.document_id) {
+                        docIdInput.value = result.document_id;
+                    }
+                } else {
+                    const errorData = await response.json();
+                    statusText.innerText = `❌ Upload failed: ${errorData.detail || 'Unknown error'}`;
+                    statusText.style.color = "#e74c3c";
+                }
+            } catch (error) {
+                statusText.innerText = "❌ Network error during upload.";
+                statusText.style.color = "#e74c3c";
+                console.error("Upload error:", error);
+            } finally {
+                uploadBtn.disabled = false;
+            }
+        }
+
+        // ==========================================
+        // 2. WEBSOCKET & AUDIO STREAMING LOGIC
+        // ==========================================
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${protocol}//${window.location.host}/ws/talk`);
+        
+        const appStatusText = document.getElementById("appStatus");
+        const chatBox = document.getElementById("chatBox");
+        
+        let audioQueue = [];
+        let isPlaying = false;
+
+        function playNextAudio() {
+            if (audioQueue.length === 0) {
+                isPlaying = false;
+                appStatusText.innerText = "System Ready. Waiting for your voice...";
+                return;
+            }
+            
+            isPlaying = true;
+            appStatusText.innerText = "🔊 Agent is speaking...";
+            const audioBase64 = audioQueue.shift();
+            const audio = new Audio("data:audio/wav;base64," + audioBase64);
+            
+            audio.play();
+            audio.onended = playNextAudio; 
+        }
 
         ws.onmessage = async function(event) {
             const response = JSON.parse(event.data);
             
-            if (response.type === "text") {
-                responseText.innerText = response.data;
-                statusText.innerText = "Agent is speaking...";
+            if (response.type === "text_chunk") {
+                chatBox.innerText += response.data;
             } 
+            else if (response.type === "clear_text") {
+                chatBox.innerText = "";
+            }
             else if (response.type === "audio") {
-                const audio = new Audio("data:audio/wav;base64," + response.data);
-                audio.play();
-                
-                audio.onended = () => {
-                    statusText.innerText = "System Ready. Waiting for your voice...";
-                };
+                audioQueue.push(response.data);
+                if (!isPlaying) {
+                    playNextAudio();
+                }
             }
         };
 
-        // 2. Setup Browser Native Speech Recognition
+        ws.onclose = () => {
+            appStatusText.innerText = "❌ Disconnected from server. Please refresh the page.";
+            appStatusText.style.color = "red";
+        };
+
+        // ==========================================
+        // 3. SPEECH RECOGNITION LOGIC
+        // ==========================================
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         let recognition = null;
-        let isListening = false;
+        let isRecording = false;
 
         if (SpeechRecognition) {
             recognition = new SpeechRecognition();
             recognition.continuous = false;
             recognition.interimResults = false;
-            recognition.lang = 'en-IN'; // Indian English to match our TTS
 
             recognition.onstart = function() {
-                isListening = true;
-                document.getElementById("micBtn").classList.add("listening");
-                document.getElementById("micBtn").innerText = "🎙️ Listening...";
-                statusText.innerText = "Go ahead, I'm listening...";
+                isRecording = true;
+                const micBtn = document.getElementById("micButton");
+                micBtn.innerText = "🛑 Recording... Tap to Stop";
+                micBtn.classList.add("recording");
+                appStatusText.innerText = "Listening...";
             };
 
             recognition.onresult = function(event) {
                 const transcript = event.results[0][0].transcript;
-                questionInput.value = transcript;
-                statusText.innerText = "Processing your voice...";
+                const docId = document.getElementById("documentId").value.trim();
                 
-                // Automatically send the question once you finish speaking!
-                askQuestion(); 
+                if (!docId) {
+                    alert("Please upload a PDF or enter a Document ID first!");
+                    return;
+                }
+
+                appStatusText.innerText = `Thinking about: "${transcript}"...`;
+                
+                // Send JSON payload to the FastAPI WebSocket
+                ws.send(JSON.stringify({
+                    query: transcript,
+                    document_id: docId
+                }));
             };
 
             recognition.onerror = function(event) {
-                statusText.innerText = "Microphone error. Please try again.";
-                stopMic();
+                console.error("Speech recognition error", event.error);
+                appStatusText.innerText = "Error recognizing speech. Try again.";
+                resetMicButton();
             };
 
             recognition.onend = function() {
-                stopMic();
+                resetMicButton();
             };
         } else {
-            alert("Your browser does not support voice input. Please use Google Chrome.");
+            alert("Speech Recognition API is not supported in this browser. Please use Chrome or Edge.");
+        }
+
+        function resetMicButton() {
+            isRecording = false;
+            const micBtn = document.getElementById("micButton");
+            micBtn.innerText = "🎤 Tap to Speak";
+            micBtn.classList.remove("recording");
         }
 
         function toggleMic() {
             if (!recognition) return;
-            if (isListening) {
+            
+            if (isRecording) {
                 recognition.stop();
             } else {
+                // If AI is currently talking, stop it by clearing the queue so you can interrupt
+                if (isPlaying) {
+                    audioQueue = []; 
+                }
                 recognition.start();
             }
-        }
-
-        function stopMic() {
-            isListening = false;
-            document.getElementById("micBtn").classList.remove("listening");
-            document.getElementById("micBtn").innerText = "🎤 Speak";
-        }
-
-        function askQuestion() {
-            const query = questionInput.value;
-            const docId = parseInt(document.getElementById("docId").value);
-            
-            if (!query.trim()) return;
-
-            responseText.innerText = "...";
-            statusText.innerText = "Thinking...";
-            
-            ws.send(JSON.stringify({ query: query, document_id: docId }));
-            questionInput.value = ""; // Clear input for the next question
         }
     </script>
 </body>
